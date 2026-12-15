@@ -23,11 +23,7 @@
 
 <body>
 
-<h2><a href="{{ jql_issues_url }}" style="color:#090;text-decoration:underline">Last 24 hrs Reported bugs</a></h2>
-{% if date_range %}
-<p><strong>Date range (UTC):</strong> {{ date_range }}</p>
-{% endif %}
-<p><strong>Bugs in this table:</strong> {{ items|length }}</p>
+{% macro bugs_table(rows) %}
 <table class="full-table">
     <tr>
             <th style="color: blue">#Bug ID</th>
@@ -43,7 +39,7 @@
             <th style="color: blue">Target Release</th>
         </tr>
 
-       {% for item in items %}
+       {% for item in rows %}
         <TR>
 
            <TD><a href="{{jira_server}}/browse/{{item.bug_id}}">{{item.bug_id}}</a></TD>
@@ -71,3 +67,22 @@
         </TR>
         {% endfor %}
 </table>
+{% endmacro %}
+
+<h2><a href="{{ jql_issues_url }}" style="color:#090;text-decoration:underline">Last 24 hrs Reported bugs</a></h2>
+{% if date_range %}
+<p><strong>Date range (UTC):</strong> {{ date_range }}</p>
+{% endif %}
+
+{% if qe_items is not none %}
+<h3 style="margin-top:16px"><a href="{{ qe_jql_issues_url }}" style="color:#090;text-decoration:underline">QE reported</a></h3>
+<p><strong>Bugs in this table:</strong> {{ qe_items|length }}</p>
+{{ bugs_table(qe_items) }}
+
+<h3 style="margin-top:16px"><a href="{{ non_qe_jql_issues_url }}" style="color:#090;text-decoration:underline">Non-QE reported</a></h3>
+<p><strong>Bugs in this table:</strong> {{ non_qe_items|length }}</p>
+{{ bugs_table(non_qe_items) }}
+{% else %}
+<p><strong>Bugs in this table:</strong> {{ items|length }}</p>
+{{ bugs_table(items) }}
+{% endif %}

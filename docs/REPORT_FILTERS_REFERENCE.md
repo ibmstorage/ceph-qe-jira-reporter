@@ -239,6 +239,7 @@ See sections 4.11–4.17 for each subsection’s filters.
   - A buffered window (`+/- 60 minutes`) may supply richer field payloads for those keys only; it does not add bugs outside the exact JQL.
   - If retrieved count is still below Jira approximate-count for the report window, the script raises and exits non-zero so the pipeline does not email a short list.
 - **Note:** No target version and no affected version filter, so all new bugs in the project (in the time window) are included except excluded components.
+- **Two tables:** The same bugs are split by **reporter** against the QE team worksheet (column A), matched by Jira account id, email, or display name. **QE Reported bugs** uses `reporter in (account IDs)`. **Non-QE Reported bugs** uses `reporter not in (account IDs)`. Together they are the full window. If the sheet cannot be read or no account IDs resolve, the mail keeps one combined last-24 table.
 
 ---
 
