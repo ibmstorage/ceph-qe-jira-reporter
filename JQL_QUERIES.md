@@ -222,6 +222,7 @@ Aligned with Bugzilla PQI: both dev and QE backlog are filtered by **Target Vers
   - `ORDER BY created DESC` *(Navigator link only; REST search sorts in Python)*
   - API searches the exact report-window JQL (`verify_complete=True`); a ±60 minute buffered fetch may enrich field payloads for those keys only (does not add extra rows)
   - Incomplete approximate-count mismatch fails the job
+  - The HTML splits that window into two tables by comparing the Jira **reporter** to the QE team worksheet column A. **QE Reported bugs:** same JQL plus `reporter in ("712020:…", …)`. **Non-QE Reported bugs:** same JQL plus `reporter not in ("712020:…", …)`. If the sheet cannot be resolved, one combined table is sent instead.
 
 ## Action Items (`scripts/action_items.py`)
 

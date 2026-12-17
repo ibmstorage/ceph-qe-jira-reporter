@@ -23,10 +23,86 @@ from lib.jira_queries import (
     _jql_approximate_count,
     search_issues,
 )
+from lib.jira_user_lookup import resolve_identifiers_to_account_ids
+from lib.team_members import load_qe_team_members
 
 
 # Buffered fetch is only used to enrich field payloads for exact-JQL keys.
 LAST24_FETCH_BUFFER_MINUTES = 60
+
+
+def _reporter_is_qe(reporter, qe_account_ids, qe_label_lowers, qe_emails_lower):
+    """True when the Jira reporter matches a QE team sheet entry."""
+    if not reporter:
+        return False
+    aid = getattr(reporter, "accountId", None) or getattr(reporter, "account_id", None)
+    if aid and aid in qe_account_ids:
+        return True
+    dn = (
+        getattr(reporter, "displayName", None)
+        or getattr(reporter, "display_name", None)
+        or ""
+    )
+    dn = dn.strip().lower()
+    if dn and dn in qe_label_lowers:
+        return True
+    em = (
+        getattr(reporter, "emailAddress", None)
+        or getattr(reporter, "email_address", None)
+        or ""
+    )
+    em = em.strip().lower()
+    if em and (em in qe_emails_lower or em in qe_label_lowers):
+        return True
+    return False
+
+
+def _reporter_in_clause(account_ids, *, negated=False):
+    """JQL ``reporter in (...)`` or ``reporter not in (...)`` for Cloud accountIds."""
+    ids = [a for a in (account_ids or []) if a]
+    if not ids:
+        return ""
+
+    def _esc(value):
+        return (value or "").replace("\\", "\\\\").replace('"', '\\"')
+
+    inner = ", ".join(f'"{_esc(aid)}"' for aid in ids)
+    op = "not in" if negated else "in"
+    return f"reporter {op} ({inner})"
+
+
+def _qe_reporter_matchers(config, spreadsheet_name):
+    """QE sheet identities used to split the last-24 tables, or None to keep one table.
+
+    A lookup failure leaves the original combined table in place.
+    """
+    try:
+        members = load_qe_team_members(spreadsheet_name)
+        qe_label_lowers = set()
+        qe_emails_lower = set()
+        for raw in members:
+            label = (raw or "").strip()
+            if not label:
+                continue
+            qe_label_lowers.add(label.lower())
+            if "@" in label:
+                qe_emails_lower.add(label.lower())
+        qe_account_ids = set(resolve_identifiers_to_account_ids(config, members))
+    except Exception as exc:
+        print(
+            "Warning: could not load QE team from the sheet; keeping a single "
+            f"last-24 table. {exc}",
+            file=sys.stderr,
+        )
+        return None
+    if not qe_account_ids:
+        print(
+            "Warning: no Jira account IDs could be resolved from the QE team "
+            "sheet; keeping a single last-24 table.",
+            file=sys.stderr,
+        )
+        return None
+    return qe_account_ids, qe_label_lowers, qe_emails_lower
 
 
 def _last_24h_range_utc():
@@ -332,8 +408,27 @@ class Last24HourBugsCls:
                 file=sys.stderr,
             )
 
+        qe_match = _qe_reporter_matchers(config, spreadsheet_name)
+        qe_items = [] if qe_match is not None else None
+        non_qe_items = [] if qe_match is not None else None
+        qe_jql_issues_url = ""
+        non_qe_jql_issues_url = ""
+        if qe_match is not None:
+            account_ids = sorted(qe_match[0])
+            qe_clause = _reporter_in_clause(account_ids)
+            non_qe_clause = _reporter_in_clause(account_ids, negated=True)
+            if qe_clause:
+                qe_jql_issues_url = _issues_url(
+                    config, _navigator_jql(f"{jql_core} and {qe_clause}")
+                )
+            if non_qe_clause:
+                non_qe_jql_issues_url = _issues_url(
+                    config, _navigator_jql(f"{jql_core} and {non_qe_clause}")
+                )
+
         for issue in issues:
             fld = getattr(issue, "fields", None)
+            rep = None
             reporter = ""
             if fld is not None and getattr(fld, "reporter", None):
                 rep = fld.reporter
@@ -384,6 +479,11 @@ class Last24HourBugsCls:
                 target_release=target_release,
             )
             items.append(an_item)
+            if qe_items is not None:
+                if _reporter_is_qe(rep, *qe_match):
+                    qe_items.append(an_item)
+                else:
+                    non_qe_items.append(an_item)
 
         jinja_env = Environment(
             extensions=[MarkdownExtension],
@@ -391,11 +491,20 @@ class Last24HourBugsCls:
             autoescape=select_autoescape(["html", "xml"]),
         )
         template = jinja_env.get_template("last_24hrs_bugs.html")
+        if qe_items is not None:
+            print(
+                f"last_24h split: qe={len(qe_items)} non_qe={len(non_qe_items)}",
+                file=sys.stderr,
+            )
         html = template.render(
             items=items,
+            qe_items=qe_items,
+            non_qe_items=non_qe_items,
             jira_server=config.server,
             date_range=date_range_str,
             jql_issues_url=_issues_url(config, _navigator_jql(jql_core)),
+            qe_jql_issues_url=qe_jql_issues_url,
+            non_qe_jql_issues_url=non_qe_jql_issues_url,
         )
         return html
 
