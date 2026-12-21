@@ -75,13 +75,13 @@
 {% endif %}
 
 {% if qe_items is not none %}
-<h3 style="margin-top:16px"><a href="{{ qe_jql_issues_url }}" style="color:#090;text-decoration:underline">QE reported</a></h3>
-<p><strong>Bugs in this table:</strong> {{ qe_items|length }}</p>
-{{ bugs_table(qe_items) }}
-
 <h3 style="margin-top:16px"><a href="{{ non_qe_jql_issues_url }}" style="color:#090;text-decoration:underline">Non-QE reported</a></h3>
 <p><strong>Bugs in this table:</strong> {{ non_qe_items|length }}</p>
 {{ bugs_table(non_qe_items) }}
+
+<h3 style="margin-top:16px"><a href="{{ qe_jql_issues_url }}" style="color:#090;text-decoration:underline">QE reported</a></h3>
+<p><strong>Bugs in this table:</strong> {{ qe_items|length }}</p>
+{{ bugs_table(qe_items) }}
 {% else %}
 <p><strong>Bugs in this table:</strong> {{ items|length }}</p>
 {{ bugs_table(items) }}
